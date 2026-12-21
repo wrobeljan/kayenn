@@ -4646,6 +4646,7 @@ def _install_i18n():
         setter(W.QWidget, name, key, conv)
     getter(W.QWidget, "windowTitle", "_trs_title", tr)
     getter(W.QWidget, "toolTip", "_trs_tip")
+    setter(W.QWidget, "setAccessibleName", "_trs_acc", tr_any)
     for cls in (W.QLineEdit, W.QTextEdit, W.QPlainTextEdit):
         setter(cls, "setPlaceholderText", "_trs_ph", tr)
         getter(cls, "placeholderText", "_trs_ph", tr)
@@ -4918,7 +4919,7 @@ def _retranslate_widget(w):
         return
     p = w.property
     for key, setf in (("_trs_title", w.setWindowTitle), ("_trs_tip", w.setToolTip),
-                      ("_trs_status", w.setStatusTip)):
+                      ("_trs_status", w.setStatusTip), ("_trs_acc", w.setAccessibleName)):
         s = p(key)
         if s is not None:
             setf(s)
@@ -5057,6 +5058,7 @@ QPushButton::menu-indicator {{ image: url(@DOWN@); subcontrol-origin: padding; s
 QPushButton[menu="true"] {{ padding-right: 24px; }}
 QPushButton#big {{ font-weight: bold; padding: 6px; }}
 QPushButton#primary {{ background: {ACCENT}; color: #ffffff; border: 1px solid {ACCENT}; font-weight: bold; }}
+QPushButton#primary[big="true"] {{ padding: 6px; }}
 QPushButton#primary:hover {{ background: #1d4fd0; border-color: #1d4fd0; }}
 QPushButton#primary:pressed {{ background: #1a45b8; border-color: #1a45b8; }}
 QPushButton#primary:disabled {{ background: #c7d4ea; border-color: #c7d4ea; color: #ffffff; }}
@@ -7573,7 +7575,6 @@ class CaseCard(QFrame):
             self._update_info()
             return
         b = QPushButton("Edytuj")
-        b.setToolTip("Edytuj przypadek w panelu obciążeń")
         b.clicked.connect(lambda checked=False: self.pw.edit_case(self.case))
         hd.addWidget(b)
         self.btn_edit = b
@@ -7583,7 +7584,7 @@ class CaseCard(QFrame):
         hd.addWidget(b)
         b = QPushButton("Usuń")
         b.setObjectName("danger")
-        b.setToolTip("Usuń przypadek z projektu (można cofnąć: Ctrl+Z)")
+        b.setToolTip("Usuń przypadek z projektu (można cofnąć)")
         b.clicked.connect(lambda checked=False: self.pw.delete_case(self.case))
         hd.addWidget(b)
         lay.addLayout(hd)
@@ -14660,8 +14661,8 @@ class ProjectWindow(QWidget):
         app.about_menu(mb)
         lay.setMenuBar(mb)
         self.menu_bar = mb
-        # Ostatnio dodane – always first, in a fixed place (also in an empty project – then the only button; no
-        # „empty project” text – user's decision); Rozwiń / Zwiń wszystko to the right of it, only with cases
+        # Adding a case: Dodaj obciążenia normowe / Dodaj obciążenia własne – always in a fixed place; then
+        # Ostatnio dodane; Rozwiń / Zwiń wszystko to the right of it, only with cases
         self.list_bar = QWidget()
         bh = QHBoxLayout(self.list_bar)
         bh.setContentsMargins(0, 0, 0, 0)
@@ -14671,7 +14672,7 @@ class ProjectWindow(QWidget):
         self.btn_add_codes.setObjectName("primary")
         self.btn_add_codes.setToolTip("Otwórz okno obciążeń normowych (śnieg, wiatr, obciążenia użytkowe) – "
                                       "dodasz tam przypadek do projektu")
-        self.btn_add_codes.clicked.connect(lambda checked=False: app.open_codes())
+        self.btn_add_codes.clicked.connect(lambda checked=False: (app.echo("CODES OPEN"), app.open_codes()))
         bh.addWidget(self.btn_add_codes)
         self.btn_add_lab = QPushButton("Dodaj obciążenia własne")
         self.btn_add_lab.setObjectName("primary")
@@ -15125,7 +15126,10 @@ class ProjectWindow(QWidget):
         self.act_lab.setChecked(lw is not None and lw.isVisible())
         eds = app.edited_cases()
         for c in self.cards:
-            c.btn_edit.setText("Zakończ edycję" if any(c.case is e for e in eds) else "Edytuj")
+            ed_on = any(c.case is e for e in eds)
+            c.btn_edit.setText("Zakończ edycję" if ed_on else "Edytuj")
+            c.btn_edit.setToolTip("Zakończ edycję przypadku i zapisz formularz" if ed_on
+                                  else "Edytuj przypadek w panelu obciążeń")
 
     def card_of(self, case):
         return next((c for c in self.cards if c.case is case), None)
@@ -15445,9 +15449,6 @@ class PrintManager(QDialog):
         self.sp_copies = QSpinBox()
         self.sp_copies.setRange(1, 99)
         field("Liczba kopii", self.sp_copies)
-        self.lb_pages = QLabel("")
-        self.lb_pages.setObjectName("muted")
-        side.addWidget(self.lb_pages)
         self.lb_msg = QLabel("")
         self.lb_msg.setObjectName("muted")
         self.lb_msg.setWordWrap(True)
@@ -15487,7 +15488,7 @@ class PrintManager(QDialog):
         bb.setSpacing(6)
         self.b_print, self.b_cancel = QPushButton("Drukuj"), QPushButton("Anuluj")
         self.b_print.setObjectName("primary")
-        self.b_print.setStyleSheet(css_pt("font-weight:bold; padding:6px;"))
+        self.b_print.setProperty("big", True)
         self.b_cancel.setObjectName("big")
         for b in (self.b_print, self.b_cancel):
             bb.addWidget(b, 1)
@@ -15586,26 +15587,20 @@ class PrintManager(QDialog):
 
     def _pages_changed(self):
         n = self.preview.pageCount()
-        self.lb_pages.setText("")                 # the page counter above the preview says it all
-        self.lb_page.setText(f"Strona {self.preview.currentPage()} z {n}")
-        for b in (self.b_prev, self.b_next):
-            b.setEnabled(n > 1)
+        cur = self.preview.currentPage()
+        self.lb_page.setText(f"Strona {cur} z {n}")
+        self.b_prev.setEnabled(cur > 1)
+        self.b_next.setEnabled(cur < n)
         self._zoom_label()
         self._range_check()
 
     def _zoom(self, d):
         """Preview zoom: a step of 10 %."""
-        try:
-            self.preview.setZoomFactor(max(0.2, min(5.0, self.preview.zoomFactor() + d)))
-        except Exception:
-            pass
+        self.preview.setZoomFactor(max(0.2, min(5.0, self.preview.zoomFactor() + d)))
         self._zoom_label()
 
     def _zoom_label(self):
-        try:
-            self.lb_zoom.setText(f"{int(round(self.preview.zoomFactor() * 100))}%")
-        except Exception:
-            self.lb_zoom.setText("")
+        self.lb_zoom.setText(f"{int(round(self.preview.zoomFactor() * 100))}%")
 
     def _go(self, d):
         n = self.preview.pageCount()
@@ -15759,7 +15754,7 @@ class ProjectInfoDialog(QDialog):
         g.addWidget(b, 1, 2)
         self.b_clear = QPushButton("Wyczyść lokalizację")
         self.b_clear.setToolTip("Usuwa lokalizację projektu (strefy i wysokość n.p.m. zostają, można je zmienić)")
-        self.b_clear.clicked.connect(lambda checked=False: (self.set_loc(None), self._refresh()))
+        self.b_clear.clicked.connect(lambda checked=False: self.set_loc(None))
         g.addWidget(self.b_clear, 2, 2)
         g.setColumnStretch(1, 1)
         lay.addLayout(g)
@@ -16153,10 +16148,12 @@ class ConsoleWindow(QWidget):
         row.addWidget(self.inp, 1)
         self.b_help = QPushButton("Pomoc")
         self.b_help.setToolTip("Wypisz dostępne polecenia (HELP).")
-        self.b_help.clicked.connect(lambda checked=False: proc.submit("HELP"))
+        self.b_help.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.b_help.clicked.connect(lambda checked=False: (proc.cancel(), proc.run("HELP")))
         self.b_clear_c = QPushButton("Wyczyść")
         self.b_clear_c.setToolTip("Wyczyść historię obu konsol (CLEAR).")
-        self.b_clear_c.clicked.connect(lambda checked=False: proc.submit("CLEAR"))
+        self.b_clear_c.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.b_clear_c.clicked.connect(lambda checked=False: (proc.cancel(), proc.run("CLEAR")))
         row.addWidget(self.b_help)
         row.addWidget(self.b_clear_c)
         lay.addLayout(row)
@@ -17051,13 +17048,17 @@ def _c_name(app, a):
     return f"Nazwa projektu: {name}"
 
 
-@command("LOCATION", "[szerokość długość [wysokość_npm]] | MAP",
+@command("LOCATION", "[szerokość długość [wysokość_npm]] | MAP | NONE",
          "Wyświetla / ustawia lokalizację projektu (strefy i A z mapy); MAP – okno mapy (ponowne wywołanie je "
-         "zamyka).", group="Plik i projekt")
+         "zamyka); NONE – usuwa lokalizację.", group="Plik i projekt")
 def _c_location(app, a):
     loc = app.loc.get()
     if not a:
         return _loc_text(app, loc) if loc else "Lokalizacja nie została wybrana."
+    if cmd_name(a[0]) == "NONE":
+        app.set_project_location(None)
+        app.project_changed()
+        return "Lokalizacja usunięta."
     if cmd_name(a[0]) == "MAP":
         def done(new):
             app.set_project_location(new)
@@ -18228,7 +18229,7 @@ class App:
         e.editingFinished.connect(lambda k=key: self._flush_field(k))
         g.addWidget(e, r, col * 3 + 1, 1, 1, AL_R)
         g.addWidget(self._unit(unit), r, col * 3 + 2)
-        e.setAccessibleName(tr(label) + f" [{unit}]")
+        e.setAccessibleName(label)
         self.entries.setdefault(key, []).append(e)
         return e
 
@@ -18239,7 +18240,7 @@ class App:
         g.addWidget(lb, r, col * 3)
         cb = self._mk_combo(var, values, None if span > 1 else width)
         cb._label = lb
-        cb.setAccessibleName(tr(label))
+        cb.setAccessibleName(label)
         if span > 1:
             g.addWidget(cb, r, 1, 1, 5)
         else:
@@ -18271,10 +18272,8 @@ class App:
 
     def _loc_picked(self, loc):
         """Point chosen on the map from the codes panel: the project location (same as Plik → Informacje)."""
-        if self.host is self:
-            self.set_project_location(loc)
-        else:
-            self._put_location(loc)
+        self.set_project_location(loc)
+        self.host.project_changed()
 
     def text_label(self, c, r):
         lb = LabelX("")
@@ -18309,13 +18308,19 @@ class App:
         sum_lb.setObjectName("resultSummary")
         sum_lb.setTextFormat(Qt.TextFormat.RichText)
         sum_lb.setWordWrap(True)
+        sum_lb.setVisible(False)
         c.grid.addWidget(sum_lb, 1, 0, 1, 6)
         t = FitBrowser()
         t.setOpenLinks(False)
-        t.setMinimumHeight(120)
         c.grid.addWidget(t, 2, 0, 1, 6)
         c.grid.setRowStretch(2, 1)
         return t, TableData(heads, left_cols), sum_lb
+
+    @staticmethod
+    def _sum_set(lb, text):
+        """Summary line above a report: hidden while there is nothing to show."""
+        lb.setText(text or "")
+        lb.setVisible(bool(text))
 
     def _page(self, title):
         page = QWidget()
@@ -18495,9 +18500,8 @@ class App:
         self.theta_boxes.append(self.combo(c, 4, 0, self.theta, "Kierunek wiatru θ", ["0°", "90°"], width=6))
         self.num(c, 5, 0, "phi", "Blokowanie wiaty φ", "0…1")
         vb_var = self.combo(c, 6, 0, self.variant, "Wariant", [], span=2)
-        vb_var.setToolTip("Warianty wg 7.2–7.3. „ssanie (−)” – ciśnienie odrywające (wiatr „odsysa” połać), "
-                          "„parcie (+)” – ciśnienie dociskające; F, G, H – strefy dachu nawietrznego, I, J – dachu "
-                          "zawietrznego.")
+        vb_var.setToolTip("„ssanie (−)” – ciśnienie odrywające (wiatr „odsysa” połacie lub połać), „parcie (+)” – "
+                          "ciśnienie dociskające; warianty to kombinacje znaków w strefach dachu (7.2.5–7.2.8).")
         self.variant_boxes.append(vb_var)
         self.combo(c, 7, 0, self.cpi_mode, "Ciśnienie wewnętrzne cpi", CPI_MODES, span=2)
         self.num(c, 8, 0, "mu", "Wskaźnik otworów μ", "0,33…1")
@@ -18703,7 +18707,13 @@ class App:
         else:
             it.append(("n", r["err"]))
         self.fill_text(self.struct_text, it)
-        self.wind_sum.setText(f"<b>{html.escape(it[1][1])}</b>" if len(it) > 1 and it[1][0] == "v" else "")
+        ssum = ""
+        if r["ok"]:
+            for row in r["items"]:
+                if row[0] == "v":
+                    ssum = f"<b>{html.escape(row[1])}</b>"
+                    break
+        self._sum_set(self.wind_sum, ssum)
 
     def fill_text(self, t, items):
         """items: ("v", value, description[, basis]) | ("h", heading) | ("n", note) | ("s", symbol, description) |
@@ -21117,8 +21127,8 @@ class App:
         for x in legend_items(it, entries):
             it.append(x)
         self.fill_text(self.snow_text, it)
-        self.snow_sum.setText(f"<b>s = {f2(cur['smax'], 3)} kN/m²</b> &nbsp;·&nbsp; μ = {f2(cur['mumax'], 3)}"
-                              f" &nbsp;·&nbsp; ({cur['name']})")
+        self._sum_set(self.snow_sum, f"<b>s = {f2(cur['smax'], 3)} kN/m²</b> &nbsp;·&nbsp; μ = {f2(cur['mumax'], 3)}"
+                                     f" &nbsp;·&nbsp; ({cur['name']})")
 
         names = {"i": "równomierny", "ii": "nierównomierny", "iii": "nierównomierny (lustrzany)"}
         if g.kind in ("abut", "obst"):
@@ -21282,7 +21292,7 @@ class App:
             lo, hi = env["roof_we"]
             ps.append(f"<b>{'wiata' if can else 'dach'}: max {f2(hi[0], 3, True)} / min {f2(lo[0], 3, True)}"
                       f" kN/m²</b>")
-        self.wind_sum.setText(" &nbsp;·&nbsp; ".join(ps))
+        self._sum_set(self.wind_sum, " &nbsp;·&nbsp; ".join(ps))
 
 
     def _wind_extra(self, it, w, g, inf, can):
