@@ -53,7 +53,7 @@ CHAR_NOTE = ("Wszystkie obciążenia podane w programie są wartościami charakt
 
 def basis_html(ref):
     """The „Podstawa” line of a result: the fragment of the code the value comes from."""
-    return (f'<br><span style="color:{ACCENT}; font-size:8pt;">Podstawa: {html.escape(ref)}</span>')
+    return (f'<br><span style="color:{REP_ACCENT}; font-size:8pt;">Podstawa: {html.escape(ref)}</span>')
 
 
 # Fragments of PN-EN 1991-1-3 for the results of the snow load (after „PN-EN 1991-1-3, ”)
@@ -205,12 +205,15 @@ def legend_items(items, entries):
 
 def char_note_html():
     """Standing information at the end of every report (case card, printout)."""
-    return f"<p style='color:{MUTED}; font-size:8pt; margin:8px 0 0 0;'><i>{html.escape(CHAR_NOTE)}</i></p>"
+    return f"<p style='color:{REP_MUTED}; font-size:8pt; margin:8px 0 0 0;'><i>{html.escape(CHAR_NOTE)}</i></p>"
 ACCENT = "#2563eb"
 ERR_BG = "#fde8e8"
 RO_BG = "#f1f2f4"
 ON_ACCENT = "#ffffff"
+ERR_INK = "#b91c1c"
 THEME = "light"
+REP_TEXT, REP_MUTED, REP_ACCENT, REP_ERR = "#2b2f36", "#6b7280", "#2563eb", "#b91c1c"   # printouts & reports (always light)
+SCENE_TEXT, SCENE_MUTED = "#2b2f36", "#6b7280"          # the 3D canvas has a fixed light background
 P_BASE, P_ALT, P_BTN = "#ffffff", "#f6f7f9", "#eef0f3"
 P_LIGHT, P_MIDLIGHT, P_MID = "#ffffff", "#e3e6ea", "#c4c9d0"
 P_DARK, P_SHADOW, P_DIS = "#9aa1ab", "#6b7280", "#a3a8b0"
@@ -220,14 +223,14 @@ THEMES = {
         "RO_BG": "#f1f2f4", "ERR_BG": "#fde8e8", "ACCENT": "#2563eb", "ON_ACCENT": "#ffffff",
         "P_BASE": "#ffffff", "P_ALT": "#f6f7f9", "P_BTN": "#eef0f3", "P_LIGHT": "#ffffff",
         "P_MIDLIGHT": "#e3e6ea", "P_MID": "#c4c9d0", "P_DARK": "#9aa1ab", "P_SHADOW": "#6b7280",
-        "P_DIS": "#a3a8b0", "QSS": {},
+        "P_DIS": "#a3a8b0", "ERR_INK": "#b91c1c", "QSS": {},
     },
     "dark": {
         "BG": "#15171b", "CARD": "#1e2127", "TEXT": "#e6e8ec", "MUTED": "#9aa3b2",
         "RO_BG": "#24272e", "ERR_BG": "#4a2224", "ACCENT": "#4f83f1", "ON_ACCENT": "#f7f9fc",
         "P_BASE": "#1e2127", "P_ALT": "#1a1d22", "P_BTN": "#2a2e36", "P_LIGHT": "#2a2e36",
         "P_MIDLIGHT": "#323741", "P_MID": "#3b414d", "P_DARK": "#8b94a3", "P_SHADOW": "#0d0f12",
-        "P_DIS": "#6b7280",
+        "P_DIS": "#6b7280", "ERR_INK": "#f08a8a",
         "QSS": {
             "#e08a8a": "#a05252", "#d9dde3": "#323741", "#c4c9d0": "#3b414d", "#b9c0ca": "#3b414d",
             "#e3e6ea": "#323741", "#eef0f3": "#24272e", "#f3f7ff": "#23324a", "#eef3fe": "#22334d",
@@ -236,7 +239,7 @@ THEMES = {
             "#4b5563": "#c3c9d4", "#e1eafc": "#2c4368", "#e8eefb": "#2a3a55", "#c7d4ea": "#33415c",
             "#6b7280": "#9aa3b2", "#7b8492": "#8b94a3", "#e9edf3": "#24272e", "#d3d8df": "#323741",
             "#f1f3f5": "#1b1e23", "#eeeeee": "#24272e", "#b91c1c": "#e08a8a", "#b45454": "#e08a8a",
-            "#fdecec": "#4a2224", "#e0a3a3": "#7a3b3b", "#d6e2f8": "#33415c",
+            "#fdecec": "#4a2224", "#e0a3a3": "#7a3b3b", "#d6e2f8": "#33415c", "#c9d7f5": "#33415c",
         },
     },
 }
@@ -5148,18 +5151,19 @@ STYLE = _build_style()
 def apply_theme(name):
     """Interface theme (Options → Motyw; applied at start-up): the palette colours used by the code and the
     style sheet."""
-    global BG, CARD, TEXT, MUTED, RO_BG, ERR_BG, ACCENT, ON_ACCENT, THEME, STYLE
+    global BG, CARD, TEXT, MUTED, RO_BG, ERR_BG, ACCENT, ON_ACCENT, ERR_INK, THEME, STYLE
     global P_BASE, P_ALT, P_BTN, P_LIGHT, P_MIDLIGHT, P_MID, P_DARK, P_SHADOW, P_DIS
     t = THEMES.get(name) or THEMES["light"]
     THEME = name if name in THEMES else "light"
     BG, CARD, TEXT, MUTED = t["BG"], t["CARD"], t["TEXT"], t["MUTED"]
-    RO_BG, ERR_BG, ACCENT, ON_ACCENT = t["RO_BG"], t["ERR_BG"], t["ACCENT"], t["ON_ACCENT"]
+    RO_BG, ERR_BG, ACCENT, ON_ACCENT, ERR_INK = t["RO_BG"], t["ERR_BG"], t["ACCENT"], t["ON_ACCENT"], t["ERR_INK"]
     P_BASE, P_ALT, P_BTN = t["P_BASE"], t["P_ALT"], t["P_BTN"]
     P_LIGHT, P_MIDLIGHT, P_MID = t["P_LIGHT"], t["P_MIDLIGHT"], t["P_MID"]
     P_DARK, P_SHADOW, P_DIS = t["P_DARK"], t["P_SHADOW"], t["P_DIS"]
     s = _build_style()
-    for a, b in t["QSS"].items():
-        s = s.replace(a, b)
+    q = t["QSS"]
+    if q:                                     # one pass – a replacement value is never replaced again
+        s = re.sub(r"#[0-9a-fA-F]{6}\b", lambda m: q.get(m.group(0).lower(), m.group(0)), s)
     STYLE = s
 
 
@@ -6904,13 +6908,13 @@ class MapDialog(QDialog):
         self.map.picked.connect(lambda la, lo: self.set_pick(la, lo))
         lay.addWidget(self.map, 1)
         self.setStyleSheet(
-            "QFrame#mapbox { background: #ffffff; border: 1px solid #c9ced6; border-radius: 6px; }"
-            "QPushButton#mapseg { border: 0; border-radius: 6px; padding: 4px 8px; background: transparent; color: #4b5563; }"
-            "QPushButton#mapseg:checked { background: #ffffff; color: #111111; font-weight: bold; }"
+            f"QFrame#mapbox {{ background: {CARD}; border: 1px solid #c9ced6; border-radius: 6px; }}"
+            f"QPushButton#mapseg {{ border: 0; border-radius: 6px; padding: 4px 8px; background: transparent; color: {MUTED}; }}"
+            f"QPushButton#mapseg:checked {{ background: {CARD}; color: {TEXT}; font-weight: bold; }}"
             "QPushButton#maptab { border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none; "
-            "padding: 3px 0 4px; color: #56606d; }"
-            "QPushButton#maptab:checked { border-bottom: 2px solid #1d6fd8; color: #111111; font-weight: bold; }"
-            "QFrame#mapseggroup { background: #eef1f5; border: 0; border-radius: 8px; }")
+            f"padding: 3px 0 4px; color: {MUTED}; }}"
+            f"QPushButton#maptab:checked {{ border-bottom: 2px solid {ACCENT}; color: {TEXT}; font-weight: bold; }}"
+            f"QFrame#mapseggroup {{ background: {RO_BG}; border: 0; border-radius: 8px; }}")
         self._relay = MapDialog._Relay()
         self._relay.parcels.connect(self._parcel_done)
 
@@ -7580,6 +7584,8 @@ class RoofSketch(QWidget):
         a = ang("alpha")
         ta = math.tan(math.radians(a))
         a2 = ang("alpha2") if k in ("duo", "multi", "trough") else a
+        if not a2:
+            a2 = a
         tb = math.tan(math.radians(a2))
         if k in ("flat", "obst", "abut", "dome"):
             return [(0.0, H), (B, H)]
@@ -7612,6 +7618,11 @@ class RoofSketch(QWidget):
             B, H, L = float(p.get("B") or 0), float(p.get("H") or 0), float(p.get("L") or 0)
         except (TypeError, ValueError):
             B = H = L = 0.0
+        if B <= 0 and self.kind == "dome":                  # a dome: the diameter D instead of B
+            try:
+                B = float(p.get("D") or 0)
+            except (TypeError, ValueError):
+                B = 0.0
         qp = QPainter(self)
         qp.setRenderHint(QPainter.RenderHint.Antialiasing, True)
         qp.setFont(ui_font(FONT, 8))
@@ -7647,7 +7658,8 @@ class RoofSketch(QWidget):
         qp.drawLine(QPointF(X(0), yd), QPointF(X(B), yd))
         for xx in (X(0), X(B)):
             qp.drawLine(QPointF(xx, yd - 4), QPointF(xx, yd + 4))
-        lb = f"B = {f2(B)} m"
+        nf = (lambda x, n=2: f2(x, n).replace(".", ",")) if LANG == "pl" else f2
+        lb = f"B = {nf(B)} m"
         qp.setPen(txt)
         qp.drawText(QPointF((X(0) + X(B)) / 2 - fm.horizontalAdvance(lb) / 2, yd + fm.ascent() + 4), lb)
         xd = X(0) - 16                                                        # height H
@@ -7656,25 +7668,35 @@ class RoofSketch(QWidget):
         for yy in (Y(0), Y(H)):
             qp.drawLine(QPointF(xd - 4, yy), QPointF(xd + 4, yy))
         qp.drawLine(QPointF(xd, Y(H)), QPointF(X(0), Y(H)))
-        lh = f"H = {f2(H)} m"
+        lh = f"H = {nf(H)} m"
         qp.setPen(txt)
         qp.drawText(QPointF(max(2, xd - 8 - fm.horizontalAdvance(lh)), (Y(0) + Y(H)) / 2 + fm.ascent() / 2 - 2), lh)
-        lt = (f"L = {f2(L)} m" if L > 0 else "")
+        lt = (f"L = {nf(L)} m" if L > 0 else "")
         a = p.get("alpha")
         if isinstance(a, (int, float)):
-            lt += ("  ·  " if lt else "") + f"α = {f2(float(a), 0)}°"
+            lt += ("  ·  " if lt else "") + f"α = {nf(float(a), 0)}°"
         if lt:
             qp.drawText(QPointF(w - mr - fm.horizontalAdvance(lt), 14), lt)
-        if self.theta is not None:                                            # wind arrow
-            ya = Y(zmax) - 12
-            qp.setPen(QPen(acc, 1.6))
-            xa0, xa1 = x0 - 2, x0 + min(B * 0.35, 2.5) * sc
-            qp.drawLine(QPointF(xa0, ya), QPointF(xa1, ya))
-            qp.drawLine(QPointF(xa1, ya), QPointF(xa1 - 6, ya - 4))
-            qp.drawLine(QPointF(xa1, ya), QPointF(xa1 - 6, ya + 4))
-            qp.setPen(txt)
+        if self.theta is not None:                                            # wind arrow: θ = 0° along the section, 90° across
             ts = str(self.theta)
-            qp.drawText(QPointF(xa0, ya - 6), tr("wiatr") + f"  θ = {ts if '°' in ts else ts + '°'}")
+            ts = ts if "°" in ts else ts + "°"
+            qp.setPen(QPen(acc, 1.6))
+            if ts.startswith("90"):
+                xa = X(B / 2)
+                ya0, ya1 = 2.0, Y(zmax) - 12
+                qp.drawLine(QPointF(xa, ya0), QPointF(xa, ya1))
+                qp.drawLine(QPointF(xa, ya1), QPointF(xa - 4, ya1 - 6))
+                qp.drawLine(QPointF(xa, ya1), QPointF(xa + 4, ya1 - 6))
+                qp.setPen(txt)
+                qp.drawText(QPointF(xa + 8, 14), tr("wiatr") + f"  θ = {ts}")
+            else:
+                ya = Y(zmax) - 12
+                xa0, xa1 = x0 - 2, x0 + min(B * 0.35, 2.5) * sc
+                qp.drawLine(QPointF(xa0, ya), QPointF(xa1, ya))
+                qp.drawLine(QPointF(xa1, ya), QPointF(xa1 - 6, ya - 4))
+                qp.drawLine(QPointF(xa1, ya), QPointF(xa1 - 6, ya + 4))
+                qp.setPen(txt)
+                qp.drawText(QPointF(xa0, ya - 6), tr("wiatr") + f"  θ = {ts}")
         qp.end()
 
 
@@ -9160,7 +9182,7 @@ def page_header_doc(project, bw, dev):
     d = QTextDocument()
     d.setDefaultFont(QFont(FONT, 9))
     d.documentLayout().setPaintDevice(dev)
-    d.setHtml(f'<p style="margin:0; color:{TEXT};">Projekt: <b>{html.escape(project)}</b></p>')
+    d.setHtml(f'<p style="margin:0; color:{REP_TEXT};">Projekt: <b>{html.escape(project)}</b></p>')
     d.setTextWidth(bw)
     return d, d.size().height()
 
@@ -10272,9 +10294,9 @@ def lab_report(data):
                         else "wartość wpisana ręcznie")
         if it.get("przedzial"):
             info.append(mat_value_text(it["przedzial"], it.get("jedn", ""), long=False) + " – przyjęto górną granicę")
-        sub = f"<br><span style='color:{MUTED};'>{esc('; '.join(info))}</span>" if info else ""
-        val = f"<b>{lab_fmt(r['val'])} {r['unit']}</b>" if r["ok"] else f"<span style='color:#b91c1c;'>{esc(r['err'])}</span>"
-        calc = esc(r["formula"]) or (f"<span style='color:{MUTED};'>formuła poniżej</span>"
+        sub = f"<br><span style='color:{REP_MUTED};'>{esc('; '.join(info))}</span>" if info else ""
+        val = f"<b>{lab_fmt(r['val'])} {r['unit']}</b>" if r["ok"] else f"<span style='color:{REP_ERR};'>{esc(r['err'])}</span>"
+        calc = esc(r["formula"]) or (f"<span style='color:{REP_MUTED};'>formuła poniżej</span>"
                                      if it.get("arkusz") and r["ok"] else "")
         rows.append(f"<tr><td {td}>{i + 1}.</td><td {td}>{esc(it.get('nazwa', ''))}{sub}</td>"
                     f"<td {td}>{calc}</td><td {td}>{val}</td></tr>")
@@ -10284,7 +10306,7 @@ def lab_report(data):
     if s["ok"]:
         tot = f"<p style='margin:6px 0 0 0;'><b>Razem: {lab_fmt(s['total'])} {s['unit']}</b></p>"
     else:
-        tot = f"<p style='margin:6px 0 0 0; color:#b91c1c;'>{esc(s['err'])}</p>"
+        tot = f"<p style='margin:6px 0 0 0; color:{REP_ERR};'>{esc(s['err'])}</p>"
     src_html = ""
     if srcs:
         src_html = ("<p style='margin:6px 0 0 0;'><b>Źródła wartości</b><br>"
@@ -12023,7 +12045,7 @@ class FormulaWindow(QWidget):
             else:
                 typing = self.canvas.act is not None and any(w in lv["err"] for w in WS_INCOMPLETE)
                 self.status.setText(html.escape(lv["err"]))
-                self.status.setStyleSheet(f"color: {MUTED};" if typing else "color: #b91c1c;")
+                self.status.setStyleSheet(f"color: {MUTED};" if typing else f"color: {ERR_INK};")
         self.btn_del.setEnabled(bool(it.get("arkusz")))
 
     def remove_formula(self):
@@ -12255,7 +12277,7 @@ class LabRow(QFrame):
             self.val.setToolTip(LAB_FORMULA_TIP)
         if self.val.isReadOnly() != bool(sh):
             self.val.setReadOnly(bool(sh))
-            self.val.setStyleSheet("QLineEdit { background: #f3f4f6; }" if sh else "")
+            self.val.setStyleSheet(f"QLineEdit {{ background: {RO_BG}; }}" if sh else "")
         if self.act_fx is not None:
             ks = ", ".join(k.toString(QKeySequence.SequenceFormat.NativeText) for k in SHORTCUTS.seqs("FORMULA"))
             self.act_fx.setToolTip(f"Wylicz za pomocą formuły ({ks})" if ks else "Wylicz za pomocą formuły")
@@ -12385,7 +12407,7 @@ class LabRow(QFrame):
             self.res.setStyleSheet("")
         else:
             self.res.setText(html.escape(r["err"]))
-            self.res.setStyleSheet("color:#b91c1c;")
+            self.res.setStyleSheet(f"color:{ERR_INK};")
         self.val.setProperty("bad", not lab_base(self.item)["ok"])
         self.val.style().unpolish(self.val)
         self.val.style().polish(self.val)
@@ -12591,7 +12613,7 @@ class LabWindow(QWidget):
             self.summary.setStyleSheet(css_pt("font-size: 11pt;"))
         else:
             self.summary.setText(("⚠ " if self.items else "") + html.escape(s["err"]))
-            self.summary.setStyleSheet(css_pt("font-size: 11pt; color: #b91c1c;" if self.items else "font-size: 11pt;"))
+            self.summary.setStyleSheet(css_pt(f"font-size: 11pt; color: {ERR_INK};" if self.items else "font-size: 11pt;"))
         if not self.edit_mode:
             self.btn_main.setEnabled(s["ok"])
             self.btn_main.setToolTip("" if s["ok"] else s["err"])
@@ -15541,7 +15563,7 @@ def print_document(doc, printer):
             doc.drawContents(painter, QRectF(0, i * bh, bw, bh))
             painter.restore()
             painter.save()
-            painter.setPen(QColor(TEXT))
+            painter.setPen(QColor("#6b7280"))
             painter.drawText(QRectF(0, page.height() - foot, page.width(), foot * 0.8),
                              Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter, str(i + 1))
             painter.restore()
@@ -18319,9 +18341,19 @@ class App:
         if not self._in_recalc:
             self.on_snow_case()
 
+    @staticmethod
+    def _disp(v):
+        """Value shown in a numeric field (English interface: decimal point)."""
+        return v.replace(",", ".") if LANG == "en" else v
+
+    def _retr_entries(self):
+        """Language hook: refresh every numeric field (decimal comma / point)."""
+        for k in list(self.v):
+            self._sync_entries(k)
+
     def _sync_entries(self, key):
         val = self.v[key].get()
-        disp = val.replace(",", ".") if LANG == "en" else val      # English interface: decimal point in the fields
+        disp = self._disp(val)
         ws = list(self.entries.get(key, [])) + [e for _, e, _ in self.s_slots + self.w_slots + self.t_slots if e._key == key]
         for e in ws:
             if e.text() != disp:
@@ -18444,7 +18476,7 @@ class App:
         e = self._mk_entry()
         e._label = lb
         e._key = key
-        e.setText(self.v[key].get())
+        e.setText(self._disp(self.v[key].get()))
         e.textEdited.connect(lambda t, k=key: (self.v[k].set(t.replace(".", ",") if LANG == "en" else t),
                                                self._user_field(k, lambda k=k: self.v[k].get())))
         e.editingFinished.connect(lambda k=key: self._flush_field(k))
@@ -18754,6 +18786,7 @@ class App:
         self.struct_text = self.wind_text                 # a structure – its report in the same field
         self.nb.currentChanged.connect(self._tab_changed)
         self.nb.setCurrentIndex(TAB_SNOW)                 # at start – snow (3D model available right away)
+        LANG_HOOKS.append(self._retr_entries)             # decimal comma / point in the fields after a switch
 
         for w_ in (self.s_ex, self.s_diff_cb, self.s_obst_lb, self.s_obst_cb, self.s_exc_cb, self.w_ex,
                    self.w_edge_ex):
@@ -18981,7 +19014,7 @@ class App:
                         h.append(f'<tr><td colspan="{len(tb.heads)}" style="{cell} font-weight:bold; '
                                  f'background:#f8f9fb;">{esc(vals[0])}</td></tr>')
                         continue
-                    col = "#1d4ed8" if "neg" in tags else ("#b91c1c" if "pos" in tags else TEXT)
+                    col = ACCENT if "neg" in tags else (ERR_INK if "pos" in tags else TEXT)
                     h.append("<tr>" + "".join(
                         f'<td style="{cell} color:{col}; text-align:{"left" if i in tb.left else "right"}; '
                         f'{"" if i in tb.left else mono.replace("font-weight:bold;", "").replace(f"color:{TEXT};", "")}">'
@@ -19413,7 +19446,7 @@ class App:
         if path:
             self.open_path(path)
 
-    def open_path(self, path):
+    def open_path(self, path, keep_backup=False):
         """Loads a project file (menu or double-click on a project file). True – loaded."""
         try:
             with open(path, encoding="utf-8") as fh:
@@ -19432,7 +19465,8 @@ class App:
         self.pw.rebuild(keep_open=False)
         self._form_reset()
         self._proj_reset()
-        self._autosave_clear()
+        if not keep_backup:
+            self._autosave_clear()
         return True
 
     def file_save(self):
@@ -19943,7 +19977,7 @@ class App:
         return (f"<p style='margin:0 0 4px 0;'><b>Obciążenia użytkowe</b> – {html.escape(gt)}<br>"
                 f"Kategoria: {html.escape(self._use_title())}</p>"
                 f"<p style='margin:0 0 4px 0;'>{'<br>'.join(rows)}</p>"
-                f"<p style='color:{MUTED}; margin:0;'>PN-EN 1991-1-1, {html.escape(src)}</p>" + char_note_html())
+                f"<p style='color:{REP_MUTED}; margin:0;'>PN-EN 1991-1-1, {html.escape(src)}</p>" + char_note_html())
 
     def _use_state(self):
         e, v, _ = self._use_entry()
@@ -20010,7 +20044,7 @@ class App:
                     un.setText(unit)
                 if e._key != key:
                     e._key = key
-                    e.setText(self.v[key].get())
+                    e.setText(self._disp(self.v[key].get()))
                     e.setEnabled(True)
                 if not e._shown:
                     e._shown = True
@@ -20557,7 +20591,7 @@ class App:
     def _autosave_arm(self):
         """Arms the backup timer after the first change of the project (host window only)."""
         if self.host is not self:
-            return
+            return self.host._autosave_arm()
         t = getattr(self, "_autosave_timer", None)
         if t is None:
             t = QTimer(self.win)
@@ -20588,7 +20622,7 @@ class App:
 
     def _autosave_offer(self):
         """At start-up: an unsaved project found in the backup folder – offer to restore it."""
-        if not settings_get("autosave", True):
+        if not settings_get("autosave", True) or getattr(self, "project_path", None):
             return
         p = self._autosave_path()
         if not os.path.isfile(p):
@@ -20603,10 +20637,12 @@ class App:
                                B.Yes | B.No, B.Yes) != B.Yes:
             self._autosave_clear()
             return
-        if self.open_path(p):
+        if self.open_path(p, keep_backup=True):
             self.project_path = None
             self.dirty = True
+            self.proj_hist.saved = None              # undo does not make the restored project "saved"
             self.update_title()
+            self._autosave_arm()
 
     def project_changed(self):
         if not self._loading:
@@ -21169,6 +21205,9 @@ class App:
         esc = html.escape
         doc = QTextDocument()
         doc.setDefaultFont(QFont(FONT, 9))
+        if THEME != "light":                              # the document is paper: dark text also in the dark theme
+            doc.setDefaultStyleSheet("body, p, td, th, li, div, span, table, tr, h1, h2, h3, h4, h5, h6, "
+                                     "b, i, em, strong, small { color: #2b2f36; }")
         parts = ([f'<p style="font-size:9pt;">Projekt: <b>{esc(self.project_title())}</b></p>'] if title else [])
         head = ""                                         # the project name is in the page header (print_document)
         ptree_sync(self.project)
@@ -21212,7 +21251,11 @@ class App:
                          f'<p style="color:#6b7280; margin:0 0 6px 0;">{esc(sub)}</p>'
                          f'{imgs}'
                          f'{html_body(case.get("report") or "")}</div>')
-        doc.setHtml("".join(parts))
+        txt = "".join(parts)
+        for th in THEMES.values():                      # the report HTML comes from the case – give it paper colours
+            for k_, rep in (("TEXT", REP_TEXT), ("MUTED", REP_MUTED), ("ACCENT", REP_ACCENT), ("ERR_INK", REP_ERR)):
+                txt = txt.replace(th[k_], rep)
+        doc.setHtml(txt)
         doc._project = self.project_title()
         return doc
 
@@ -21319,6 +21362,7 @@ class App:
         self.update_title()
         self._form_reset()
         self._proj_reset()
+        self._autosave_clear()
 
     def on_snow_case(self):
         self.show_snow()
@@ -22767,7 +22811,7 @@ class App:
             if getattr(self, "tb_box", None) is not None:
                 self.tb_box.setVisible(False)
             cv.create_text(W / 2, Hc / 2, text="Brak modelu 3D dla tego przypadku", font=(FONT, 13, "bold"),
-                           fill=MUTED)
+                           fill=SCENE_MUTED)
             cv.update()
             return
         mode = self.mode3d.get()
@@ -22775,7 +22819,7 @@ class App:
             mode = "konstrukcje"                         # a structure other than a building (scene_struct)
             if self.stm is None:
                 cv.create_text(W / 2, Hc / 2, text="Brak modelu 3D dla tego przypadku", font=(FONT, 13, "bold"),
-                               fill=MUTED)
+                               fill=SCENE_MUTED)
                 cv.update()
                 return
         elif (self.wgeo if mode == "wiatr" else self.sgeo) is None:
@@ -23130,7 +23174,7 @@ class App:
             cv.raise_tagged("plaque")                 # dimension / load plaques above everything else (they mask it)
         self.draw_legend(cv, mode, g, Hc, fnt)
         if terr:
-            cv.create_text(14, 14, anchor="nw", font=(FONT, 9, "bold"), fill=MUTED, text="orografia w realnej skali")
+            cv.create_text(14, 14, anchor="nw", font=(FONT, 9, "bold"), fill=SCENE_MUTED, text="orografia w realnej skali")
         if not getattr(self, {"wiatr": "_w_ok", "konstrukcje": "_t_ok"}.get(mode, "_s_ok"), True):
             cv.create_text(12, 10, anchor="nw", fill="#b91c1c", font=(FONT, 9, "bold"),
                            text="⚠ Błędne dane budowli – pokazano ostatni poprawny model" if mode == "konstrukcje"
@@ -23250,7 +23294,7 @@ class App:
                 cv.create_line(14, y + 8, 30, y + 8, fill=col, width=2, arrow="last", arrowshape=(7, 8, 3))
             else:
                 cv.create_line(14, y + 8, 30, y + 8, fill=col, width=3)
-            cv.create_text(38, y + 8, text=txt, anchor="w", font=fnt, fill=TEXT)
+            cv.create_text(38, y + 8, text=txt, anchor="w", font=fnt, fill=SCENE_TEXT)
             y += 20
 
     def draw_overhang(self, cv, g, P, facing, ov, size):
@@ -23847,7 +23891,7 @@ def _check_image():
     """Check mark for check boxes (PNG in the temp folder – no SVG plugin needed)."""
     import tempfile
     from PySide6.QtGui import QPixmap
-    path = os.path.join(tempfile.gettempdir(), "kayenn_check.png")
+    path = os.path.join(tempfile.gettempdir(), f"kayenn_check_{THEME}.png")
     pm = QPixmap(28, 28)
     pm.fill(QColor(0, 0, 0, 0))
     p = QPainter(pm)
@@ -23897,7 +23941,7 @@ def chevron_pixmap(direction="down", color="#4b5563", size=20, width=2.2):
 def _arrow_image():
     """Drop-down arrow for combo boxes and menu buttons (PNG in the temp folder, like the check mark)."""
     import tempfile
-    path = os.path.join(tempfile.gettempdir(), "kayenn_down.png")
+    path = os.path.join(tempfile.gettempdir(), f"kayenn_down_{THEME}.png")
     chevron_pixmap("down", "#c3c9d4" if THEME == "dark" else "#4b5563", 20, 2.4).save(path, "PNG")
     return path.replace("\\", "/")
 
