@@ -4387,6 +4387,7 @@ except ImportError:
 LANG = "pl"                                   # current interface language
 LANGS = (("en", "English"), ("pl", "Polski"))  # menu Język / Language – names in their own language
 LANG_DEFAULT = "en"                           # a new installation starts in English
+UI_SCALE_OPTS = (("100 %", 1.0), ("125 %", 1.25), ("150 %", 1.5))   # interface scale (applies after restart)
 LANG_FILE = os.path.join(BASE_DIR, "kayenn_lang_en.json")
 LANG_HOOKS = []                               # callables run after a language change (reports, 3D, titles …)
 _TR_EXACT, _TR_PAT, _TR_CACHE = {}, [], {}
@@ -7499,6 +7500,128 @@ class FitBrowser(QTextBrowser):
 
     def wheelEvent(self, e):
         e.ignore()                                   # the wheel scrolls the list of cases
+
+
+class RoofSketch(QWidget):
+    """Cross-section sketch beside the fields (L, B, H, roof pitch α; wind arrow with θ). A helper drawing –
+    it takes no part in the calculations."""
+
+    def __init__(self):
+        super().__init__()
+        self.kind, self.p, self.theta = "flat", {}, None
+        self.setMinimumHeight(160)
+        self.setAccessibleName("Szkic przekroju budynku")
+
+    def set_geo(self, kind, p, theta=None):
+        self.kind, self.p, self.theta = kind, dict(p or {}), theta
+        self.update()
+
+    def _profile(self, B, H):
+        """Roof points (x, z) from the left eave to the right eave."""
+        k, p = self.kind, self.p
+
+        def ang(key):
+            v = p.get(key)
+            return float(v) if isinstance(v, (int, float)) else 0.0
+        a = ang("alpha")
+        ta = math.tan(math.radians(a))
+        a2 = ang("alpha2") if k in ("duo", "multi", "trough") else a
+        tb = math.tan(math.radians(a2))
+        if k in ("flat", "obst", "abut", "dome"):
+            return [(0.0, H), (B, H)]
+        if k in ("mono", "can1", "can2"):
+            z = H + B * ta
+            return [(0.0, H), (B, z)] if z >= H else [(0.0, z), (B, H)]
+        if k == "duo":
+            zr = H + B / 2 * ta
+            return [(0.0, H), (B / 2, zr), (B, zr - B / 2 * tb)]
+        if k == "trough":
+            return [(0.0, H + B / 2 * ta), (B / 2, H), (B, H + B / 2 * tb)]
+        if k == "multi":
+            n = p.get("n")
+            n = max(2, min(20, int(n) if isinstance(n, (int, float)) else 2))
+            w = B / n
+            pts = [(0.0, H)]
+            for i in range(n):
+                pts.append(((i + 0.5) * w, H + w / 2 * ta))
+                pts.append(((i + 1) * w, H))
+            return pts
+        if k == "vault":
+            f = p.get("f")
+            f = float(f) if isinstance(f, (int, float)) else 0.0
+            return [(B * i / 16, H + f * math.sin(math.pi * i / 16)) for i in range(17)]
+        return [(0.0, H), (B, H)]
+
+    def paintEvent(self, e):
+        p = self.p
+        try:
+            B, H, L = float(p.get("B") or 0), float(p.get("H") or 0), float(p.get("L") or 0)
+        except (TypeError, ValueError):
+            B = H = L = 0.0
+        qp = QPainter(self)
+        qp.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        qp.setFont(ui_font(FONT, 8))
+        if B <= 0 or H <= 0:
+            qp.setPen(QPen(QColor(MUTED)))
+            qp.drawText(self.rect(), Qt.AlignmentFlag.AlignCenter,
+                        tr("Wpisz wymiary budynku – szkic pojawi się tutaj."))
+            qp.end()
+            return
+        prof = self._profile(B, H)
+        zmax = max([H] + [z for _, z in prof])
+        w, h = self.width(), self.height()
+        ml, mr, mt, mb = 66, 18, 28, 36
+        aw, ah = max(40.0, w - ml - mr), max(40.0, h - mt - mb)
+        sc = min(aw / B, ah / max(zmax, 0.1))
+        x0 = ml + (aw - B * sc) / 2
+        y0 = mt + ah
+        X = lambda x: x0 + x * sc
+        Y = lambda z: y0 - z * sc
+        fm = QFontMetrics(ui_font(FONT, 8))
+        txt, mut, acc = QColor(TEXT), QColor(MUTED), QColor(ACCENT)
+        qp.setPen(QPen(mut, 1))
+        qp.drawLine(QPointF(ml - 12, y0), QPointF(w - mr + 6, y0))            # ground
+        path = QPolygonF([QPointF(X(0), y0)] + [QPointF(X(x), Y(z)) for x, z in prof] + [QPointF(X(B), y0)])
+        qp.setPen(QPen(txt, 1.4))
+        qp.setBrush(QBrush(QColor(CARD)))
+        qp.drawPolygon(path)
+        qp.setPen(QPen(acc, 2.2))                                             # roof line
+        for i in range(len(prof) - 1):
+            qp.drawLine(QPointF(X(prof[i][0]), Y(prof[i][1])), QPointF(X(prof[i + 1][0]), Y(prof[i + 1][1])))
+        yd = y0 + 10                                                          # width B
+        qp.setPen(QPen(mut, 1))
+        qp.drawLine(QPointF(X(0), yd), QPointF(X(B), yd))
+        for xx in (X(0), X(B)):
+            qp.drawLine(QPointF(xx, yd - 4), QPointF(xx, yd + 4))
+        lb = f"B = {f2(B)} m"
+        qp.setPen(txt)
+        qp.drawText(QPointF((X(0) + X(B)) / 2 - fm.horizontalAdvance(lb) / 2, yd + fm.ascent() + 4), lb)
+        xd = X(0) - 16                                                        # height H
+        qp.setPen(QPen(mut, 1))
+        qp.drawLine(QPointF(xd, Y(0)), QPointF(xd, Y(H)))
+        for yy in (Y(0), Y(H)):
+            qp.drawLine(QPointF(xd - 4, yy), QPointF(xd + 4, yy))
+        qp.drawLine(QPointF(xd, Y(H)), QPointF(X(0), Y(H)))
+        lh = f"H = {f2(H)} m"
+        qp.setPen(txt)
+        qp.drawText(QPointF(max(2, xd - 8 - fm.horizontalAdvance(lh)), (Y(0) + Y(H)) / 2 + fm.ascent() / 2 - 2), lh)
+        lt = (f"L = {f2(L)} m" if L > 0 else "")
+        a = p.get("alpha")
+        if isinstance(a, (int, float)):
+            lt += ("  ·  " if lt else "") + f"α = {f2(float(a), 0)}°"
+        if lt:
+            qp.drawText(QPointF(w - mr - fm.horizontalAdvance(lt), 14), lt)
+        if self.theta is not None:                                            # wind arrow
+            ya = Y(zmax) - 12
+            qp.setPen(QPen(acc, 1.6))
+            xa0, xa1 = x0 - 2, x0 + min(B * 0.35, 2.5) * sc
+            qp.drawLine(QPointF(xa0, ya), QPointF(xa1, ya))
+            qp.drawLine(QPointF(xa1, ya), QPointF(xa1 - 6, ya - 4))
+            qp.drawLine(QPointF(xa1, ya), QPointF(xa1 - 6, ya + 4))
+            qp.setPen(txt)
+            ts = str(self.theta)
+            qp.drawText(QPointF(xa0, ya - 6), tr("wiatr") + f"  θ = {ts if '°' in ts else ts + '°'}")
+        qp.end()
 
 
 class CaseCard(QFrame):
@@ -16561,7 +16684,7 @@ class OptionsDialog(QDialog):
         super().__init__(parent)
         self.app = app
         self.setWindowTitle("Opcje")
-        self.resize(560, 380)
+        self.resize(560, 500)
         lay = QVBoxLayout(self)
         lay.setContentsMargins(16, 14, 16, 14)
         lay.setSpacing(8)
@@ -16588,6 +16711,24 @@ class OptionsDialog(QDialog):
         self.msg.setObjectName("muted")
         self.msg.setWordWrap(True)
         lay.addWidget(self.msg)
+        t2 = QLabel("Skala interfejsu")
+        t2.setObjectName("cardTitle")
+        lay.addWidget(t2)
+        self.cb_scale = QComboBox()
+        self.cb_scale.addItems([l for l, _ in UI_SCALE_OPTS])
+        try:
+            cur = float(settings_get("ui_scale", 1.0) or 1.0)
+        except (TypeError, ValueError):
+            cur = 1.0
+        for i, (_, v) in enumerate(UI_SCALE_OPTS):
+            if abs(v - cur) < 0.01:
+                self.cb_scale.setCurrentIndex(i)
+        self.cb_scale.currentIndexChanged.connect(lambda i: self.set_scale(UI_SCALE_OPTS[i][1]))
+        lay.addWidget(self.cb_scale)
+        self.lb_scale = QLabel("Skala czcionek i formularzy – zmiana działa po ponownym uruchomieniu programu.")
+        self.lb_scale.setObjectName("muted")
+        self.lb_scale.setWordWrap(True)
+        lay.addWidget(self.lb_scale)
         t3 = QLabel("Model 3D")
         t3.setObjectName("cardTitle")
         lay.addWidget(t3)
@@ -16606,6 +16747,10 @@ class OptionsDialog(QDialog):
         b.clicked.connect(lambda checked=False: self.close())
         hb.addWidget(b)
         lay.addLayout(hb)
+
+    def set_scale(self, val):
+        settings_set("ui_scale", float(val))
+        self.lb_scale.setText("Zapisano skalę – zadziała po ponownym uruchomieniu programu.")
 
     def set_renderer(self, which):
         self.app.echo("RENDERER " + which.upper())
@@ -18102,10 +18247,11 @@ class App:
 
     def _sync_entries(self, key):
         val = self.v[key].get()
+        disp = val.replace(",", ".") if LANG == "en" else val      # English interface: decimal point in the fields
         ws = list(self.entries.get(key, [])) + [e for _, e, _ in self.s_slots + self.w_slots + self.t_slots if e._key == key]
         for e in ws:
-            if e.text() != val:
-                e.setText(val)
+            if e.text() != disp:
+                e.setText(disp)
 
     def _sync_combo(self, cb):
         val = cb._var.get()
@@ -18225,7 +18371,8 @@ class App:
         e._label = lb
         e._key = key
         e.setText(self.v[key].get())
-        e.textEdited.connect(lambda t, k=key: (self.v[k].set(t), self._user_field(k, lambda k=k: self.v[k].get())))
+        e.textEdited.connect(lambda t, k=key: (self.v[k].set(t.replace(".", ",") if LANG == "en" else t),
+                                               self._user_field(k, lambda k=k: self.v[k].get())))
         e.editingFinished.connect(lambda k=key: self._flush_field(k))
         g.addWidget(e, r, col * 3 + 1, 1, 1, AL_R)
         g.addWidget(self._unit(unit), r, col * 3 + 2)
@@ -18290,8 +18437,9 @@ class App:
             lb = self._flabel("")
             e = self._mk_entry()
             e._key, e._shown = None, False
-            e.textEdited.connect(lambda t, e=e: (self.v[e._key].set(t), self._user_field(
-                e._key, lambda k=e._key: self.v[k].get())) if e._key else None)
+            e.textEdited.connect(lambda t, e=e: (self.v[e._key].set(t.replace(".", ",") if LANG == "en" else t),
+                                                 self._user_field(e._key, lambda k=e._key: self.v[k].get()))
+                                 if e._key else None)
             un = self._unit("")
             c.grid.addWidget(lb, r, col * 3)
             c.grid.addWidget(e, r, col * 3 + 1, 1, 1, AL_R)
@@ -18433,6 +18581,10 @@ class App:
                     self.s_xhdr[(pos, key)] = hw
             self.s_xsl.append(self.slots(c, r0 + 1, 4))
 
+        c = self.card(lay, "Przekrój")
+        self.sketch_s = RoofSketch()
+        c.grid.addWidget(self.sketch_s, 1, 0, 1, 6)
+
         c = self.card(lay, "Parametry")
         self.combo(c, 1, 0, self.ct_mode, "Współczynnik termiczny", CT_MODES, span=2)
         self.num(c, 2, 0, "U", "U przegrody dachowej", "W/m²K")
@@ -18491,6 +18643,10 @@ class App:
         c.grid.addWidget(ex2, 9, 0, 1, 6)
         self._struct_rows(c, 10)                          # structures other than buildings (7.4, 7.6–7.12)
         c_bud = c
+
+        c = self.card(lay, "Przekrój")
+        self.sketch_w = RoofSketch()
+        c.grid.addWidget(self.sketch_w, 1, 0, 1, 6)
 
         c = self.card(lay, "Parametry")                   # one field per row (user's rule)
         self.combo(c, 1, 0, self.cdir_sec, "Sektor kierunku wiatru (c_dir)",
@@ -21036,6 +21192,9 @@ class App:
 
     def show_snow(self):
         s, g = self.snow, self.sgeo
+        sk = getattr(self, "sketch_s", None)
+        if sk is not None:
+            sk.set_geo(g.kind, g.p)
         zn = self.snow_zone.get()
         P3 = "PN-EN 1991-1-3"
         it = [("h", "Dane i współczynniki")]
@@ -21136,6 +21295,9 @@ class App:
         self.case_desc.configure(text=names.get(self.snow_case.get(), cur["desc"] if cur else ""))
     def show_wind(self):
         w, g = self.wind, self.wgeo
+        sk = getattr(self, "sketch_w", None)
+        if sk is not None:
+            sk.set_geo(g.kind, g.p, w.get("theta"))
         inf = w["info"]
         can = g.kind in ("can1", "can2")
         dens = f" · {f2(w['dens'], 3)}" if w["dens"] != 1 else ""
@@ -23678,7 +23840,11 @@ def setup_qapp(qapp):
     global UI_PT
     scr = qapp.primaryScreen()
     dpi = scr.logicalDotsPerInchY() if scr is not None else 96.0
-    UI_PT = 96.0 / dpi if dpi > 0 else 1.0
+    try:
+        scale = float(settings_get("ui_scale", 1.0) or 1.0)
+    except (TypeError, ValueError):
+        scale = 1.0
+    UI_PT = (96.0 / dpi if dpi > 0 else 1.0) * max(0.75, min(2.0, scale))      # interface scale from the options
     _FONTS.clear()
     _METRICS.clear()
     load_fonts()
