@@ -16738,7 +16738,7 @@ class OptionsDialog(QDialog):
         super().__init__(parent)
         self.app = app
         self.setWindowTitle("Opcje")
-        self.resize(560, 600)
+        self.resize(560, 650)
         lay = QVBoxLayout(self)
         lay.setContentsMargins(16, 14, 16, 14)
         lay.setSpacing(8)
@@ -16795,6 +16795,10 @@ class OptionsDialog(QDialog):
         self.lb_theme.setObjectName("muted")
         self.lb_theme.setWordWrap(True)
         lay.addWidget(self.lb_theme)
+        self.ck_autosave = QCheckBox("Kopia zapasowa niezapisanego projektu (co 3 minuty)")
+        self.ck_autosave.setChecked(bool(settings_get("autosave", True)))
+        self.ck_autosave.toggled.connect(lambda on: settings_set("autosave", bool(on)))
+        lay.addWidget(self.ck_autosave)
         t3 = QLabel("Model 3D")
         t3.setObjectName("cardTitle")
         lay.addWidget(t3)
@@ -19428,6 +19432,7 @@ class App:
         self.pw.rebuild(keep_open=False)
         self._form_reset()
         self._proj_reset()
+        self._autosave_clear()
         return True
 
     def file_save(self):
@@ -19456,6 +19461,7 @@ class App:
         self.dirty = False
         self.host.proj_hist.mark_saved()
         self.update_title()
+        self._autosave_clear()
         return True
 
     def on_close(self):
@@ -20545,11 +20551,69 @@ class App:
                 "view": {k: getattr(self, k) for k in VIEW_KEYS},
                 "toggles": {k: bool(getattr(self, k).get()) for k in TOGGLE_KEYS}}
 
+    def _autosave_path(self):
+        return os.path.join(user_data_dir(), "backup", "autosave" + PROJECT_EXT)
+
+    def _autosave_arm(self):
+        """Arms the backup timer after the first change of the project (host window only)."""
+        if self.host is not self:
+            return
+        t = getattr(self, "_autosave_timer", None)
+        if t is None:
+            t = QTimer(self.win)
+            t.timeout.connect(self._autosave_tick)
+            self._autosave_timer = t
+        if not t.isActive():
+            t.start(180000)
+
+    def _autosave_tick(self):
+        """Writes the unsaved project to the backup folder (every 3 minutes while it is changed)."""
+        if not self.dirty or not self.project.get("cases") or not settings_get("autosave", True):
+            return
+        p = self._autosave_path()
+        try:
+            os.makedirs(os.path.dirname(p), exist_ok=True)
+            tmp = p + ".tmp"
+            with open(tmp, "w", encoding="utf-8") as fh:
+                json.dump(dict(self.get_state(), projekt=self._project_dump()), fh, ensure_ascii=False, indent=2)
+            os.replace(tmp, p)
+        except (OSError, TypeError, ValueError):
+            pass
+
+    def _autosave_clear(self):
+        try:
+            os.remove(self._autosave_path())
+        except OSError:
+            pass
+
+    def _autosave_offer(self):
+        """At start-up: an unsaved project found in the backup folder – offer to restore it."""
+        if not settings_get("autosave", True):
+            return
+        p = self._autosave_path()
+        if not os.path.isfile(p):
+            return
+        try:
+            when = time.strftime("%Y-%m-%d %H:%M", time.localtime(os.path.getmtime(p)))
+        except OSError:
+            when = "?"
+        B = QMessageBox.StandardButton
+        if QMessageBox.question(self.pw, "KAYENN",
+                               tr("Znaleziono kopię niezapisanego projektu z {}. Przywrócić go?").format(when),
+                               B.Yes | B.No, B.Yes) != B.Yes:
+            self._autosave_clear()
+            return
+        if self.open_path(p):
+            self.project_path = None
+            self.dirty = True
+            self.update_title()
+
     def project_changed(self):
         if not self._loading:
             self.dirty = True
             self.host.proj_hist.push(self._proj_snap())
             self.update_title()
+            self._autosave_arm()
 
     def _in_case(self, st, extra, fn):
         """Runs fn() with the form temporarily set to the case data, then restores the form."""
@@ -23996,6 +24060,8 @@ def main():
         app.open_path(files[0])
     app.pw.rebuild()
     app.pw.showMaximized()                           # always the main window first, maximised
+    if not files and "--autotest" not in sys.argv:
+        QTimer.singleShot(400, app._autosave_offer)  # an unsaved project left in the backup folder?
     QTimer.singleShot(300, VtkScene.warm_up)         # the 3D engine ready before the first 3D view (background)
     if "--autotest" not in sys.argv and not os.environ.get("KAYENN_NO_UPDATE"):
         update_cleanup()                             # at once – before any new download can start
