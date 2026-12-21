@@ -209,6 +209,37 @@ def char_note_html():
 ACCENT = "#2563eb"
 ERR_BG = "#fde8e8"
 RO_BG = "#f1f2f4"
+ON_ACCENT = "#ffffff"
+THEME = "light"
+P_BASE, P_ALT, P_BTN = "#ffffff", "#f6f7f9", "#eef0f3"
+P_LIGHT, P_MIDLIGHT, P_MID = "#ffffff", "#e3e6ea", "#c4c9d0"
+P_DARK, P_SHADOW, P_DIS = "#9aa1ab", "#6b7280", "#a3a8b0"
+THEMES = {
+    "light": {
+        "BG": "#f6f7f9", "CARD": "#ffffff", "TEXT": "#2b2f36", "MUTED": "#6b7280",
+        "RO_BG": "#f1f2f4", "ERR_BG": "#fde8e8", "ACCENT": "#2563eb", "ON_ACCENT": "#ffffff",
+        "P_BASE": "#ffffff", "P_ALT": "#f6f7f9", "P_BTN": "#eef0f3", "P_LIGHT": "#ffffff",
+        "P_MIDLIGHT": "#e3e6ea", "P_MID": "#c4c9d0", "P_DARK": "#9aa1ab", "P_SHADOW": "#6b7280",
+        "P_DIS": "#a3a8b0", "QSS": {},
+    },
+    "dark": {
+        "BG": "#15171b", "CARD": "#1e2127", "TEXT": "#e6e8ec", "MUTED": "#9aa3b2",
+        "RO_BG": "#24272e", "ERR_BG": "#4a2224", "ACCENT": "#4f83f1", "ON_ACCENT": "#f7f9fc",
+        "P_BASE": "#1e2127", "P_ALT": "#1a1d22", "P_BTN": "#2a2e36", "P_LIGHT": "#2a2e36",
+        "P_MIDLIGHT": "#323741", "P_MID": "#3b414d", "P_DARK": "#8b94a3", "P_SHADOW": "#0d0f12",
+        "P_DIS": "#6b7280",
+        "QSS": {
+            "#e08a8a": "#a05252", "#d9dde3": "#323741", "#c4c9d0": "#3b414d", "#b9c0ca": "#3b414d",
+            "#e3e6ea": "#323741", "#eef0f3": "#24272e", "#f3f7ff": "#23324a", "#eef3fe": "#22334d",
+            "#dbe6fd": "#2c4368", "#93b4f5": "#4f83f1", "#d5d9df": "#3b414d", "#dfe2e6": "#2a2f37",
+            "#f6f7f9": "#1b1e23", "#ffffff": "#1e2127", "#a0a6ae": "#7b8492", "#a3a8b0": "#6b7280",
+            "#4b5563": "#c3c9d4", "#e1eafc": "#2c4368", "#e8eefb": "#2a3a55", "#c7d4ea": "#33415c",
+            "#6b7280": "#9aa3b2", "#7b8492": "#8b94a3", "#e9edf3": "#24272e", "#d3d8df": "#323741",
+            "#f1f3f5": "#1b1e23", "#eeeeee": "#24272e", "#b91c1c": "#e08a8a", "#b45454": "#e08a8a",
+            "#fdecec": "#4a2224", "#e0a3a3": "#7a3b3b", "#d6e2f8": "#33415c",
+        },
+    },
+}
 PRESS_COL = (200, 45, 35)      # pressure
 SUCT_COL = (35, 90, 200)       # suction
 OVH_COL = "#7c3aed"            # snow overhang
@@ -5030,7 +5061,9 @@ def wordmark_renderer():
         _wordmark_cache.append(r)
     return _wordmark_cache[0]
 AL_L = Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter
-STYLE = f"""
+def _build_style():
+    """Interface style sheet (colours from the module globals, set by apply_theme)."""
+    return f"""
 QMainWindow, QDialog, QWidget#page, QWidget#win3d {{ background: {BG}; }}
 QScrollArea {{ background: {BG}; border: none; }}
 QFrame#card {{ background: {CARD}; border: 1px solid #d9dde3; border-radius: 5px; }}
@@ -5058,11 +5091,11 @@ QPushButton::menu-indicator {{ image: url(@DOWN@); subcontrol-origin: padding; s
                                right: 6px; width: 10px; height: 10px; }}
 QPushButton[menu="true"] {{ padding-right: 24px; }}
 QPushButton#big {{ font-weight: bold; padding: 6px; }}
-QPushButton#primary {{ background: {ACCENT}; color: #ffffff; border: 1px solid {ACCENT}; font-weight: bold; }}
+QPushButton#primary {{ background: {ACCENT}; color: {ON_ACCENT}; border: 1px solid {ACCENT}; font-weight: bold; }}
 QPushButton#primary[big="true"] {{ padding: 6px; }}
 QPushButton#primary:hover {{ background: #1d4fd0; border-color: #1d4fd0; }}
 QPushButton#primary:pressed {{ background: #1a45b8; border-color: #1a45b8; }}
-QPushButton#primary:disabled {{ background: #c7d4ea; border-color: #c7d4ea; color: #ffffff; }}
+QPushButton#primary:disabled {{ background: #c7d4ea; border-color: #c7d4ea; color: {ON_ACCENT}; }}
 QPushButton#danger {{ color: #b45454; }}
 QPushButton#danger:hover {{ background: #fdecec; border-color: #e0a3a3; color: #b45454; }}
 QLabel#resultSummary {{ background: #f3f7ff; border: 1px solid #d6e2f8; border-radius: 4px; padding: 5px 8px; }}
@@ -5107,6 +5140,27 @@ QLabel#dropSlot {{ border: 2px dashed #93b4f5; border-radius: 4px; background: #
                    font-size: 8.5pt; }}
 QLabel#tileName {{ font-size: 10.5pt; font-weight: bold; }}
 """
+
+
+STYLE = _build_style()
+
+
+def apply_theme(name):
+    """Interface theme (Options → Motyw; applied at start-up): the palette colours used by the code and the
+    style sheet."""
+    global BG, CARD, TEXT, MUTED, RO_BG, ERR_BG, ACCENT, ON_ACCENT, THEME, STYLE
+    global P_BASE, P_ALT, P_BTN, P_LIGHT, P_MIDLIGHT, P_MID, P_DARK, P_SHADOW, P_DIS
+    t = THEMES.get(name) or THEMES["light"]
+    THEME = name if name in THEMES else "light"
+    BG, CARD, TEXT, MUTED = t["BG"], t["CARD"], t["TEXT"], t["MUTED"]
+    RO_BG, ERR_BG, ACCENT, ON_ACCENT = t["RO_BG"], t["ERR_BG"], t["ACCENT"], t["ON_ACCENT"]
+    P_BASE, P_ALT, P_BTN = t["P_BASE"], t["P_ALT"], t["P_BTN"]
+    P_LIGHT, P_MIDLIGHT, P_MID = t["P_LIGHT"], t["P_MIDLIGHT"], t["P_MID"]
+    P_DARK, P_SHADOW, P_DIS = t["P_DARK"], t["P_SHADOW"], t["P_DIS"]
+    s = _build_style()
+    for a, b in t["QSS"].items():
+        s = s.replace(a, b)
+    STYLE = s
 
 
 class Var:
@@ -7866,7 +7920,7 @@ class CaseCard(QFrame):
             self.setStyleSheet(f"QFrame#card {{ margin-left: {depth * CASE_INDENT}px; }}" if depth else "")
 
     def _set_exp_icon(self, opened):
-        self.btn_exp.setIcon(QIcon(chevron_pixmap("down" if opened else "right", ACCENT if opened else "#374151",
+        self.btn_exp.setIcon(QIcon(chevron_pixmap("down" if opened else "right", ACCENT if opened else TEXT,
                                                   16, 2.0)))
 
     def set_open(self, opened):
@@ -8493,7 +8547,7 @@ def group_chevron(opened, on_click):
     b.setFixedSize(24, 22)
     b.setIconSize(QSize(14, 14))
     b.setToolTip("Rozwiń / zwiń")
-    b.setIcon(QIcon(chevron_pixmap("down" if opened else "right", ACCENT if opened else "#374151", 16, 2.0)))
+    b.setIcon(QIcon(chevron_pixmap("down" if opened else "right", ACCENT if opened else TEXT, 16, 2.0)))
     b.clicked.connect(lambda checked=False: on_click())
     return b
 
@@ -16684,7 +16738,7 @@ class OptionsDialog(QDialog):
         super().__init__(parent)
         self.app = app
         self.setWindowTitle("Opcje")
-        self.resize(560, 500)
+        self.resize(560, 600)
         lay = QVBoxLayout(self)
         lay.setContentsMargins(16, 14, 16, 14)
         lay.setSpacing(8)
@@ -16729,6 +16783,18 @@ class OptionsDialog(QDialog):
         self.lb_scale.setObjectName("muted")
         self.lb_scale.setWordWrap(True)
         lay.addWidget(self.lb_scale)
+        t3b = QLabel("Motyw")
+        t3b.setObjectName("cardTitle")
+        lay.addWidget(t3b)
+        self.cb_theme = QComboBox()
+        self.cb_theme.addItems(["Jasny", "Ciemny"])
+        self.cb_theme.setCurrentIndex(1 if settings_get("theme", "light") == "dark" else 0)
+        self.cb_theme.currentIndexChanged.connect(lambda i: self.set_theme("dark" if i == 1 else "light"))
+        lay.addWidget(self.cb_theme)
+        self.lb_theme = QLabel("Motyw zmienia się po ponownym uruchomieniu programu.")
+        self.lb_theme.setObjectName("muted")
+        self.lb_theme.setWordWrap(True)
+        lay.addWidget(self.lb_theme)
         t3 = QLabel("Model 3D")
         t3.setObjectName("cardTitle")
         lay.addWidget(t3)
@@ -16751,6 +16817,10 @@ class OptionsDialog(QDialog):
     def set_scale(self, val):
         settings_set("ui_scale", float(val))
         self.lb_scale.setText("Zapisano skalę – zadziała po ponownym uruchomieniu programu.")
+
+    def set_theme(self, name):
+        settings_set("theme", name)
+        self.lb_theme.setText("Zapisano motyw – zadziała po ponownym uruchomieniu programu.")
 
     def set_renderer(self, which):
         self.app.echo("RENDERER " + which.upper())
@@ -23764,7 +23834,7 @@ def _arrow_image():
     """Drop-down arrow for combo boxes and menu buttons (PNG in the temp folder, like the check mark)."""
     import tempfile
     path = os.path.join(tempfile.gettempdir(), "kayenn_down.png")
-    chevron_pixmap("down", "#4b5563", 20, 2.4).save(path, "PNG")
+    chevron_pixmap("down", "#c3c9d4" if THEME == "dark" else "#4b5563", 20, 2.4).save(path, "PNG")
     return path.replace("\\", "/")
 
 
@@ -23838,6 +23908,7 @@ def setup_qapp(qapp):
     """Common look on every system: Fusion style, the program's light palette (no system dark mode),
     Noto fonts, point sizes as at 96 dpi (macOS counts points at 72 dpi)."""
     global UI_PT
+    apply_theme(settings_get("theme", "light"))
     scr = qapp.primaryScreen()
     dpi = scr.logicalDotsPerInchY() if scr is not None else 96.0
     try:
@@ -23853,15 +23924,15 @@ def setup_qapp(qapp):
     qapp.setStyle("Fusion")
     pal = qapp.palette()
     R = QPalette.ColorRole
-    for role, col in ((R.Window, BG), (R.WindowText, TEXT), (R.Base, "#ffffff"), (R.AlternateBase, "#f6f7f9"),
-                      (R.Text, TEXT), (R.Button, "#eef0f3"), (R.ButtonText, TEXT), (R.Highlight, ACCENT),
-                      (R.HighlightedText, "#ffffff"), (R.ToolTipBase, "#ffffff"), (R.ToolTipText, TEXT),
-                      (R.PlaceholderText, MUTED), (R.Light, "#ffffff"), (R.Midlight, "#e3e6ea"),
-                      (R.Mid, "#c4c9d0"), (R.Dark, "#9aa1ab"), (R.Shadow, "#6b7280"), (R.Link, ACCENT)):
+    for role, col in ((R.Window, BG), (R.WindowText, TEXT), (R.Base, P_BASE), (R.AlternateBase, P_ALT),
+                      (R.Text, TEXT), (R.Button, P_BTN), (R.ButtonText, TEXT), (R.Highlight, ACCENT),
+                      (R.HighlightedText, ON_ACCENT), (R.ToolTipBase, P_BASE), (R.ToolTipText, TEXT),
+                      (R.PlaceholderText, MUTED), (R.Light, P_LIGHT), (R.Midlight, P_MIDLIGHT),
+                      (R.Mid, P_MID), (R.Dark, P_DARK), (R.Shadow, P_SHADOW), (R.Link, ACCENT)):
         pal.setColor(role, QColor(col))
     for grp in (QPalette.ColorGroup.Disabled,):
         for role in (R.WindowText, R.Text, R.ButtonText):
-            pal.setColor(grp, role, QColor("#a3a8b0"))
+            pal.setColor(grp, role, QColor(P_DIS))
     qapp.setPalette(pal)
     qapp.setFont(ui_font(FONT, 9))
     qapp.setStyleSheet(css_pt(STYLE.replace("@CHECK@", _check_image()).replace("@DOWN@", _arrow_image())))
